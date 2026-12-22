@@ -1,102 +1,100 @@
-# kobat
+# bokeh
 
-Use kobat when you want repeat watch on INI and config files to fail loudly in CI instead of quietly in production.
+Repairing durations within date data broke my releases thrice; bokeh, a single TypeScript script, is the response.
 
-Repeat watch checks for INI and config files (python, single file, no dependencies)
+bokeh: TypeScript fixer of durations in time data
 
 
-## Links
+## Reference material
 
-- [Releases](https://github.com/tahuq/kobat/releases) and [wiki](https://github.com/tahuq/kobat/wiki)
+- [Instructions](./USAGE.md) - running it, switches, status codes
+- [Architecture notes](./DESIGN.md) - boundaries and output shape
+- [Questions](./FAQ.md) - on repairing durations
+- [History of changes](./CHANGELOG.md) - each release
+- [Demonstrations](./EXAMPLES.md) - files with their output
+- [Packaged builds](../../releases) plus [wiki notes](../../wiki)
 
-## Setup
+## Setting up
 
 ```sh
-pip install git+https://github.com/tahuq/kobat
+npm install github:gomyx/bokeh
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
+Single file, standard library only. Node from version 20 is expected.
 
-## Quick start
+## Running it
 
 ```sh
-python -m kobat sample.ini
+npx bokeh sample.time
 ```
 
 From code:
 
-```python
-from main import run
+```ts
+import { run as repair } from "./index";
 
-code = run(["--stop", "sample.ini"])
-raise SystemExit(code)
+process.exitCode = repair(["--format ndjson", "schedule.time"]);
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+You receive 0 when everything is fine, 1 if something deserves review and 2 for unusable input.
 
-## Command-line options
+## Flags
 
-| Option | Effect |
+| Switch | Result |
 |---|---|
-| `--json` | emit a JSON array of findings |
-| `--no-output` | only the exit status matters |
-| `--first N` | check only the first N settings |
+| `--write` | save a repaired copy as <input>.fixed |
+| `--limit N` | inspect at most N timestamps |
+| `--fail-fast` | quit at the earliest problem |
+| `--silent` | suppress output; rely on the exit code |
 
-## The problem
+## Motivation
 
-What goes wrong in practice: keys outside any section are accepted by some parsers and rejected by others; and separately, line continuation with leading whitespace is a Python configparser feature.
+It is easy to assume this is solved. Hardly: civil time gains leap adjustments that typical software disregards, and short zone labels such as CST point to differing offsets around the globe.
 
-## Checks
+## What it catches
 
-- Inline comments after a value are part of the value for some parsers.
-- Repeated keys either override, append or raise, depending on the library.
-- There is no INI standard; every parser picks its own comment and escape rules.
-- Section names may or may not be case-sensitive.
+- The IANA time zone database changes several times a year.
+- One month past the end of January could fall on more than one date.
+- Week numbers and day-of-year forms are legal under the ISO standard alongside the usual one.
+- A Unix number may count whole seconds, thousandths or millionths.
 
-## Common questions
+## Questions
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+**Is there a size ceiling?**
+Stamps are read singly, therefore disk capacity matters long before memory.
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+**Does it work in pipelines?**
+That is the main use. Branch on the status or read the JSON lines.
 
-**Same input, same output?**
-Yes, byte for byte.
-
-**Does it touch the original INI and config files?**
-Never. Fixes, if requested, go to a new file.
+**Will it modify my dates and durations?**
+No. `--write` creates a separate file and leaves the original alone.
 
 
-## Reporting issues
+## Contributing
 
-Please paste the exact input; most bugs are edge cases.
+Patches with a fixture are easy to merge.
 
-## Reference
+## Notes on dates and durations
 
-Keys outside any section are accepted by some parsers and rejected by others. Line continuation with leading whitespace is a Python configparser feature. Inline comments after a value are part of the value for some parsers. Repeated keys either override, append or raise, depending on the library. There is no INI standard; every parser picks its own comment and escape rules. Section names may or may not be case-sensitive.
+Leap seconds exist in UTC but most systems ignore them. An abbreviation alone cannot identify an offset. Zone data goes stale because governments keep altering it. Month arithmetic from a month's end forces a choice. Calendar, week and ordinal notations are all permitted by 8601. Check the magnitude of an epoch value before assuming its unit.
 
-## Example run
+## Sample output
 
 ```
-[FIXABLE] kobat setting=1 keys outside any section are accepted by some parsers and re
-[FIXABLE] kobat setting=2 line continuation with leading whitespace is a Python config
-[WARN] kobat setting=3 inline comments after a value are part of the value for some
-[WARN] kobat setting=4 repeated keys either override, append or raise, depending on
+bokeh <ok> stamp 1: leap adjustments exist even if clocks ignore them
+bokeh <ok> stamp 2: letter codes for zones can mean several offsets
+bokeh <info> stamp 3: zone rules are revised often
+bokeh <fix> stamp 4: month end arithmetic has multiple readings
 ```
 
-## How it is tested
+## Verification
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Fixtures in tests/ sit beside expected output for each check, and any byte of difference fails. Repairing a defect means adding one more fixture.
 
-## Principles
+## Choices made
 
-Unclear input is flagged rather than interpreted. Everything is a command-line option. Fails closed; options open it up.
+The error stream takes notes, the standard stream takes results. Where something is unclear, it says so instead of assuming. Results keep a fixed order, so reruns match.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
-
-## Scope
-
-kobat only handles repeat watch for INI and config files. Anything outside that, such as converting formats or fixing unrelated problems, is left to other tools so the output stays small and predictable.
+- v0.1.0: the first tag.
